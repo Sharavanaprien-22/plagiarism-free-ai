@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plagiarism-Free AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for better aesthetics */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Simple spinner animation for loading feedback */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border-left-color: #3b82f6; /* Blue color */
+            animation: spin 1s ease infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 flex flex-col items-center min-h-screen p-4 sm:p-6">
+
+    <div class="w-full max-w-7xl mx-auto bg-white rounded-2xl shadow-xl p-6 md:p-8">
+        
+        <header class="mb-6 border-b border-slate-200 pb-4">
+            <h1 class="text-3xl md:text-4xl font-bold text-slate-900 text-center">Plagiarism-Free AI</h1>
+            <p class="text-slate-500 text-center mt-2">Generate plagiarism free texts and result</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div class="md:col-span-3">
+                <label for="userPrompt" class="block text-sm font-medium text-slate-700 mb-1">Prompt</label>
+                <input type="text" id="userPrompt" placeholder="e.g: What is Plagiarism?" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            </div>
+        </div>
+
+        <div class="flex flex-col items-center mb-6">
+            <button id="generateBtn" class="w-full md:w-auto bg-blue-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 transition-all duration-300 ease-in-out transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-wait disabled:scale-100">
+                Generate Unique Content
+            </button>
+            <div id="status" class="flex items-center space-x-2 h-8 mt-4 text-slate-500 font-medium"></div>
+        </div>
+
+        <main class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+                <label for="initialResponse" class="block text-lg font-semibold text-slate-800 mb-2">Step 1: AI Draft</label>
+                <textarea id="initialResponse" placeholder="The AI's first draft will appear here..." readonly class="w-full h-96 p-4 border border-slate-300 rounded-lg resize-none bg-slate-50"></textarea>
+            </div>
+            <div>
+                <label for="finalResponse" class="block text-lg font-semibold text-slate-800 mb-2">Step 2: Plagiarism-Free Version</label>
+                <textarea id="finalResponse" placeholder="The unique, rewritten text will appear here..." readonly class="w-full h-96 p-4 border border-slate-300 rounded-lg resize-none bg-slate-50"></textarea>
+            </div>
+        </main>
+        
+        <footer id="result" class="text-center mt-6 h-8 text-lg font-medium"></footer>
+
+    </div>
+
+    <script>
+        // --- FIXED API KEY ---
+        // Replace "YOUR_GEMINI_API_KEY_HERE" with your actual Gemini API key.
+        const FIXED_API_KEY = "AIzaSyApuJQ5oKVqh5UDMq-lQw2vQ-Bet9gbJr4";
+
+        // DOM Element References
+        const userPromptInput = document.getElementById('userPrompt');
+        const generateBtn = document.getElementById('generateBtn');
+        const statusDiv = document.getElementById('status');
+        const initialResponseTextarea = document.getElementById('initialResponse');
+        const finalResponseTextarea = document.getElementById('finalResponse');
+        const resultDiv = document.getElementById('result');
+
+        // --- 1. Plagiarism Checker (Jaccard Similarity) ---
+        function checkPlagiarism(text1, text2) {
+            const cleanText = (text) => text.toLowerCase().replace(/[^\w\s]/g, '').split(/\s+/);
+            const set1 = new Set(cleanText(text1));
+            const set2 = new Set(cleanText(text2));
+            const intersection = new Set([...set1].filter(word => set2.has(word)));
+            const union = new Set([...set1, ...set2]);
+            return union.size === 0 ? 0 : intersection.size / union.size;
+        }
+
+        // --- 2. Generic Gemini API Call Function ---
+        async function callGemini(prompt, apiKey) {
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${apiKey}`;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error.message || `HTTP error! Status: ${response.status}`);
+                }
+                const result = await response.json();
+                const content = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!content) throw new Error("Invalid response structure from API.");
+                return content.trim();
+            } catch (error) {
+                console.error("API Call Error:", error);
+                return { error: `API Error: ${error.message}` };
+            }
+        }
+
+        // --- 3. Main Event Handler ---
+        generateBtn.addEventListener('click', async () => {
+            const apiKey = FIXED_API_KEY;
+            const userPrompt = userPromptInput.value.trim();
+            const SIMILARITY_THRESHOLD = 0.10; // 10%
+            const MAX_ATTEMPTS = 5;
+
+            initialResponseTextarea.value = '';
+            finalResponseTextarea.value = '';
+            resultDiv.textContent = '';
+            statusDiv.innerHTML = '';
+
+            if (apiKey === "YOUR_GEMINI_API_KEY_HERE") {
+                resultDiv.textContent = 'Please enter your API key directly in the code.';
+                resultDiv.className = 'text-red-500 font-medium text-center mt-6 h-8 text-lg';
+                return;
+            }
+            if (!userPrompt) {
+                resultDiv.textContent = 'Please enter a prompt.';
+                resultDiv.className = 'text-red-500 font-medium text-center mt-6 h-8 text-lg';
+                return;
+            }
+
+            generateBtn.disabled = true;
+            generateBtn.textContent = 'Generating...';
+            statusDiv.innerHTML = '<div class="spinner"></div><span>Step 1 of 2: Generating initial response...</span>';
+
+            const initialResponse = await callGemini(userPrompt, apiKey);
+
+            if (initialResponse.error) {
+                statusDiv.innerHTML = `<span class="text-red-500">${initialResponse.error}</span>`;
+                generateBtn.disabled = false;
+                generateBtn.textContent = 'Generate Unique Content';
+                return;
+            }
+            initialResponseTextarea.value = initialResponse;
+
+            let finalResponse = '';
+            let similarityScore = 1.0;
+            let attempts = 0;
+
+            while (similarityScore >= SIMILARITY_THRESHOLD && attempts < MAX_ATTEMPTS) {
+                attempts++;
+                const currentSimilarity = (similarityScore * 100).toFixed(2);
+                statusDiv.innerHTML = `<div class="spinner"></div><span>Rewriting attempt ${attempts} of ${MAX_ATTEMPTS}...</span>`;
+                
+                let paraphrasePrompt;
+                if (attempts === 1) {
+                    paraphrasePrompt = `You are a world-class editor. Your task is to paraphrase the following text to make it completely unique and pass any plagiarism checker. You must rewrite it with different sentence structures and vocabulary, while preserving the original meaning. Do not add any new information.
+                    
+                    Original Text to Paraphrase:
+                    ---
+                    ${initialResponse}
+                    ---
+
+                    Unique, Paraphrased Text:`;
+                } else {
+                    paraphrasePrompt = `Your previous attempt to rewrite the text was still too similar to the original. Try again. Be more creative with sentence structure and use a wider range of vocabulary to make the text completely unique. Do not add new information or change the core meaning.
+
+                    Original Text to Paraphrase:
+                    ---
+                    ${initialResponse}
+                    ---
+                    
+                    New, More Unique Paraphrased Text:`;
+                }
+                
+                const rewrittenResponse = await callGemini(paraphrasePrompt, apiKey);
+
+                if (rewrittenResponse.error) {
+                    statusDiv.innerHTML = `<span class="text-red-500">${rewrittenResponse.error}</span>`;
+                    generateBtn.disabled = false;
+                    generateBtn.textContent = 'Generate Unique Content';
+                    return;
+                }
+                
+                finalResponse = rewrittenResponse;
+                finalResponseTextarea.value = finalResponse;
+                similarityScore = checkPlagiarism(initialResponse, finalResponse);
+            }
+
+            // --- Final Analysis (Section Removed) ---
+            statusDiv.innerHTML = ''; // Clear status message
+            
+            // The code that displayed the success/fail message has been removed.
+            
+            generateBtn.disabled = false;
+            generateBtn.textContent = 'Generate Unique Content';
+        });
+
+    </script>
+</body>
+</html>
